@@ -1,23 +1,29 @@
 using Dalamud.IoC;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Windowing;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
+using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.ClientState.Objects.Types;
+using DotsAndMits.Windows;
 using System.Numerics;
 using System.Collections.Generic;
 using System;
 
-namespace SamplePlugin;
+namespace DotsAndMits;
 
 public sealed class Plugin : IDalamudPlugin
 {
     [PluginService] internal static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
-    [PluginService] internal static IClientState ClientState { get; private set; } = null!;
+    [PluginService] internal static IObjectTable ObjectTable { get; private set; } = null!;
     [PluginService] internal static ITargetManager TargetManager { get; private set; } = null!;
     [PluginService] internal static IFramework Framework { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
 
     public Configuration Configuration { get; init; }
+
+    private readonly WindowSystem windowSystem = new("dots-and-mits");
+    private readonly ConfigWindow configWindow;
 
     private readonly Dictionary<uint, DotRule> jobRules = new()
     {
@@ -38,8 +44,12 @@ public sealed class Plugin : IDalamudPlugin
         Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
         Configuration.Save();
 
+        configWindow = new ConfigWindow(this);
+        windowSystem.AddWindow(configWindow);
+
         Framework.Update += OnFrameworkUpdate;
-        PluginInterface.UiBuilder.Draw += DrawOverlay;
+        PluginInterface.UiBuilder.Draw += DrawUi;
+        PluginInterface.UiBuilder.OpenConfigUi += ToggleConfigUi;
 
         Log.Information($"Loaded {PluginInterface.Manifest.Name}");
     }
@@ -47,19 +57,36 @@ public sealed class Plugin : IDalamudPlugin
     public void Dispose()
     {
         Framework.Update -= OnFrameworkUpdate;
-        PluginInterface.UiBuilder.Draw -= DrawOverlay;
+        PluginInterface.UiBuilder.Draw -= DrawUi;
+        PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfigUi;
+
+        windowSystem.RemoveAllWindows();
+        configWindow.Dispose();
+    }
+
+    public void ToggleConfigUi() => configWindow.Toggle();
+
+    private void DrawUi()
+    {
+        windowSystem.Draw();
+        DrawOverlay();
     }
 
     private void OnFrameworkUpdate(IFramework framework)
     {
         reminderState = ReminderState.None;
 
-        var player = ClientState.LocalPlayer;
+        var player = ObjectTable.LocalPlayer;
         if (player == null)
             return;
 
-        var targetObject = TargetManager.Target;
+        var targetObject = Configuration.TargetSource == TargetSource.FocusTarget
+            ? TargetManager.FocusTarget
+            : TargetManager.Target;
         if (targetObject is not IBattleChara target || !target.IsTargetable)
+            return;
+
+        if ((target.StatusFlags & StatusFlags.Hostile) == 0)
             return;
 
         if (!jobRules.TryGetValue(player.ClassJob.RowId, out var rule))
@@ -115,19 +142,31 @@ public sealed class Plugin : IDalamudPlugin
             return;
 
         var text = reminderState == ReminderState.Missing ? "APPLY DOT" : "DOT EXPIRING";
-        var color = reminderState == ReminderState.Missing
-            ? ImGui.GetColorU32(new Vector4(1f, 0.2f, 0.2f, 1f))
-            : ImGui.GetColorU32(new Vector4(1f, 0.65f, 0.15f, 1f));
+        var textColor = reminderState == ReminderState.Missing
+            ? Configuration.MissingTextColor
+            : Configuration.ExpiringTextColor;
+
+        var fontSize = Math.Clamp(Configuration.FontSize, 12f, 96f);
+        var font = ImGui.GetFont();
+        var scale = fontSize / ImGui.GetFontSize();
+        var textSize = ImGui.CalcTextSize(text) * scale;
 
         var viewport = ImGui.GetMainViewport();
-        var textSize = ImGui.CalcTextSize(text);
         var position = new Vector2(
             viewport.Pos.X + (viewport.Size.X - textSize.X) * 0.5f,
             viewport.Pos.Y + viewport.Size.Y * 0.35f);
 
+        var padding = new Vector2(fontSize * 0.45f, fontSize * 0.3f);
         var drawList = ImGui.GetForegroundDrawList(viewport);
-        drawList.AddText(position + new Vector2(2f, 2f), ImGui.GetColorU32(new Vector4(0f, 0f, 0f, 0.85f)), text);
-        drawList.AddText(position, color, text);
+
+        drawList.AddRectFilled(
+            position - padding,
+            position + textSize + padding,
+            ImGui.GetColorU32(Configuration.BackgroundColor),
+            6f);
+
+        drawList.AddText(font, fontSize, position + new Vector2(2f, 2f), ImGui.GetColorU32(new Vector4(0f, 0f, 0f, 0.7f)), text);
+        drawList.AddText(font, fontSize, position, ImGui.GetColorU32(textColor), text);
     }
 
     private enum ReminderState

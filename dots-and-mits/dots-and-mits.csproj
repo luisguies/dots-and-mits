@@ -1,16 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<Project Sdk="Dalamud.NET.Sdk/14.0.2">
+<Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
     <Version>0.0.0.1</Version>
-    <PackageProjectUrl>https://github.com/goatcorp/SamplePlugin</PackageProjectUrl>
+    <AssemblyName>dots-and-mits</AssemblyName>
+    <RootNamespace>DotsAndMits</RootNamespace>
     <PackageLicenseExpression>AGPL-3.0-or-later</PackageLicenseExpression>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Unused sample windows still reference removed Plugin/Configuration APIs. -->
-    <Compile Remove="Windows\**" />
-    <None Include="Windows\**" />
+    <!-- Leftover sample main window still references removed APIs. -->
+    <Compile Remove="Windows\MainWindow.cs" />
+    <None Include="Windows\MainWindow.cs" />
   </ItemGroup>
 
   <ItemGroup>

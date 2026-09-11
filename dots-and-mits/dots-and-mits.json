@@ -1,0 +1,14 @@
+{
+  "Author": "Alihx Ludrya",
+  "Name": "dots-and-mits",
+  "InternalName": "dots-and-mits",
+  "Punchline": "Lightweight DoT reminder overlay for your current target.",
+  "Description": "Shows a simple on-screen reminder when your job DoT is missing or about to expire on your current target. Visual reminder only — no automation.",
+  "ApplicableVersion": "any",
+  "Tags": [
+    "dot",
+    "reminder",
+    "overlay",
+    "utility"
+  ]
+}
